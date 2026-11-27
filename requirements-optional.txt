@@ -1,0 +1,3 @@
+# Optional — the app works without these, with fewer features
+faster-whisper>=1.1           # exact word-by-word captions from the clip audio (runs on CPU)
+opencv-python-headless>=4.10  # auto-detect the streamer's facecam box

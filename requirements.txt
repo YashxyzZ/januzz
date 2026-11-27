@@ -1,0 +1,10 @@
+# Core — required (tested on Python 3.14 / Windows 11)
+fastapi>=0.115
+uvicorn>=0.30
+python-multipart>=0.0.9
+yt-dlp[default,curl-cffi]>=2026.10.26
+numpy>=2.0
+pillow>=10.0
+anthropic>=2.10
+requests>=2.32
+edge-tts>=7.0
