@@ -30,12 +30,14 @@ THEMES = {
 LAYOUTS = {
     "blur": "Gameplay in the middle, blurred background",
     "gradient": "Gameplay in the middle, theme gradient background",
+    "card": "Facecam card with a gold border on top, title strip, gameplay below (reaction-reel style)",
     "split": "Facecam on top, gameplay below",
     "crop": "Full-screen crop (slide to follow the action)",
     "fit": "Whole frame with bars (best for 16:9)",
 }
 
 CAPTION_STYLES = {
+    "highlight": "Highlight — 1–3 words, the spoken word turns yellow, no bounce (easiest to read)",
     "pop": "Bold pop — the spoken word lights up and grows",
     "karaoke": "Karaoke — words fill with colour as they're spoken",
     "clean": "Clean — white text with a soft shadow",

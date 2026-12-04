@@ -127,8 +127,8 @@ document.addEventListener('pointerdown', (e) => {
 
 const STAGES = {
   queued: 'Waiting', probe: 'Reading stream info', download: 'Downloading (light)', transcribe: 'Transcribing',
-  listen: 'Listening to the top moments',
-  signals: 'Measuring signals', moments: 'Finding moments', judge: 'AI review', rank: 'Ranking',
+  listen: 'Listening to the top moments', scenes: 'Checking the screen (romance / emotional)',
+  signals: 'Streamer voice, webcam, game & chat', moments: 'Finding moments', judge: 'AI review', rank: 'Ranking',
   fetch: 'Downloading HD section', captions: 'Captions', voiceover: 'Voice-over', compose: 'Rendering video',
   thumbnail: 'Thumbnail',
 };
@@ -136,8 +136,8 @@ const LANE_COLORS = {
   hype: '#ff6bd6', chat_rate: '#5ee7ff', chat_emotion: '#9b8cff', heatmap: '#ffd166', comments: '#4ef0a0',
   loudness: '#ff8a5c', motion: '#7dd3fc', speech: '#f9a8d4',
 };
-const LAYOUT_ICONS = { blur: '▣', gradient: '◧', split: '⬒', crop: '▮', fit: '▭' };
-const LAYOUT_NAMES = { blur: 'Blur', gradient: 'Gradient', split: 'Split', crop: 'Crop', fit: 'Fit' };
+const LAYOUT_ICONS = { blur: '▣', gradient: '◧', card: '🎴', split: '⬒', crop: '▮', fit: '▭' };
+const LAYOUT_NAMES = { blur: 'Blur', gradient: 'Gradient', card: 'Card', split: 'Split', crop: 'Crop', fit: 'Fit' };
 const SWATCH_NAMES = { primary: 'Highlight', text: 'Text', outline: 'Outline', bg_top: 'Bg top', bg_bottom: 'Bg bottom' };
 const FORMAT_NAMES = { '9:16': '9:16 — Shorts / Reels / TikTok', '4:5': '4:5 — Instagram feed', '1:1': '1:1 — Square', '16:9': '16:9 — YouTube' };
 
@@ -171,9 +171,12 @@ function route() {
   closeModal(true);
   window.scrollTo({ top: 0, behavior: REDUCED ? 'auto' : 'smooth' });
   const h = location.hash || '#/';
-  $$('[data-nav]').forEach((a) => a.classList.toggle('active', (h.startsWith('#/settings') ? 'settings' : 'home') === a.dataset.nav));
+  const navKey = h.startsWith('#/settings') ? 'settings' : h.startsWith('#/sounds') ? 'sounds' : 'home';
+  $$('[data-nav]').forEach((a) => a.classList.toggle('active', navKey === a.dataset.nav));
+  document.body.dataset.route = h.startsWith('#/p/') ? 'project' : navKey;
   if (h.startsWith('#/p/')) return viewProject(decodeURIComponent(h.slice(4)));
   if (h.startsWith('#/settings')) return viewSettings();
+  if (h.startsWith('#/sounds')) return viewSounds();
   return viewHome();
 }
 
@@ -258,6 +261,7 @@ function viewHome() {
         <button class="tab ${S.kind === 'stream' ? 'active' : ''}" data-kind="stream">Past streams</button>
         <button class="tab ${S.kind === 'video' ? 'active' : ''}" data-kind="video">Videos</button>
         <button class="tab ${S.kind === 'done' ? 'active' : ''}" data-kind="done">Analyzed</button>
+        <button class="tab ${S.kind === 'other' ? 'active' : ''}" data-kind="other">Other channels</button>
       </div>
       <input type="search" id="q" placeholder="Search titles…" value="${esc(S.q)}">
     </div>
@@ -265,10 +269,10 @@ function viewHome() {
     <h2>Add a video by link or file</h2>
     <div class="card rise" style="--i:2">
       <div class="grid2">
-        <form id="linkForm"><label>A ${esc(ch.name)} YouTube link <div class="row" style="margin-top:5px"><input id="inUrl" type="url" placeholder="https://www.youtube.com/watch?v=…" class="grow" style="flex:1"><button class="btn primary" type="submit">Analyze</button></div></label></form>
+        <form id="linkForm"><label>Any YouTube stream or video link <div class="row" style="margin-top:5px"><input id="inUrl" type="url" placeholder="https://www.youtube.com/watch?v=…  or  /live/…  or  youtu.be/…" class="grow" style="flex:1"><button class="btn primary" type="submit">Analyze</button></div></label></form>
         <form id="fileForm"><label>…or a recording on this PC (full path) <div class="row" style="margin-top:5px"><input id="inPath" type="text" placeholder="C:\\Users\\you\\Videos\\stream.mp4" style="flex:1"><button class="btn" type="submit">Analyze</button></div></label></form>
       </div>
-      <div class="tiny muted" style="margin-top:8px">Januzz only clips ${esc(ch.name)}'s channel — links from other channels are refused.</div>
+      <div class="tiny muted" style="margin-top:8px">Works with any YouTube channel. Clips of other creators' streams are credited to them automatically — make sure you have their permission before posting.</div>
     </div>
   </div>`;
   $('#bRefresh').addEventListener('click', () => loadChannel(true));
@@ -360,7 +364,7 @@ function streamCard(s, i) {
   const bar = p && ['queued', 'running'].includes(job.status) ? `<div class="bar"><i style="width:${Math.round((job.progress || 0) * 100)}%"></i></div>` : '';
   return `<div class="card scard ${enterClass('s' + s.id)}" style="--i:${Math.min(i, 12)}" data-vid="${esc(s.id)}">
     <div class="thumb"><img src="${esc(s.thumbnail)}" alt="" loading="lazy">
-      ${s.duration ? `<span class="dur">${fmt(s.duration)}</span>` : ''}<span class="kind">${s.kind === 'stream' ? '● Stream' : '▶ Video'}</span>
+      ${s.duration ? `<span class="dur">${fmt(s.duration)}</span>` : ''}<span class="kind">${s.kind === 'other' ? '🔗 ' + esc(s.channel_name || 'Other channel') : s.kind === 'stream' ? '● Stream' : '▶ Video'}</span>
       <div class="play"><span>${p ? '→' : '✨'}</span></div></div>
     <div class="sbody">
       <div class="stitle">${esc(s.title)}</div>
@@ -465,6 +469,7 @@ function renderHead() {
         ${p.counts && p.counts.chat ? ` · ${p.counts.chat.toLocaleString()} chat messages` : ''}
         ${sig.chat_lag ? ` · chat delay ${sig.chat_lag}s` : ''}${p.ai_cost ? ` · AI spend $${p.ai_cost.toFixed(3)}` : ''}</div>
       ${sig.available ? `<div class="chips">${sig.available.map((k) => `<span class="chip">${esc(labels[k] || k)}</span>`).join('')}</div>` : ''}
+      ${p.energy && p.energy.calm && !running && !p.needs_reanalyze ? `<div class="notice small">Calm stream: Januzz heard almost no screaming or laughing from ${esc(src.channel || 'the streamer')}. These are the best moments that are there — his loudest, most excited bits.</div>` : ''}
       ${p.needs_reanalyze && !running ? `<div class="notice small">This stream was analyzed by an older version that picked up YouTube's wrong-language captions. They're hidden now — click <b>Re-analyze</b> to get Hinglish hooks &amp; captions.</div>` : ''}
     </div>
     <div class="acts">
@@ -528,12 +533,27 @@ function momentHook(m) { return (m.judge && m.judge.hook_text) || m.auto_hook ||
 
 function visibleMoments() {
   const ms = (S.data && S.data.moments) || [];
-  return ms.filter((m) => (S.showHidden || !m.hidden) && (S.filter === 'all' || m.category === S.filter));
+  const shown = ms.filter((m) => (S.showHidden || !m.hidden) && (S.filter === 'all' || m.category === S.filter));
+  // moments of one event live inside their story's card (the best one leads it)
+  const ids = new Set(shown.map((m) => m.id));
+  return shown.filter((m) => !(m.in_story && ids.has(m.in_story)));
+}
+
+// A story = moments of one event (a whole strip-club visit, one boss fight). Long ranges get the story cut.
+const STORY_MIN = 73;
+function storyOf(m) {
+  const st = m && m.story;
+  return st && st.end - st.start >= STORY_MIN ? st : null;
+}
+function storyMembers(m) {
+  const st = m && m.story;
+  if (!st) return [];
+  return (S.data.moments || []).filter((x) => x.id !== m.id && (st.members || []).includes(x.id));
 }
 
 function renderMoments(force) {
   const ms = S.data.moments || [];
-  const sig = JSON.stringify([S.filter, S.showHidden, S.selected, ms.map((m) => [m.id, m.score, m.start, m.end, !!m.judge, m.feedback, m.hidden, m.novelty, m.first_seen, m.judge_error, m.category])]);
+  const sig = JSON.stringify([S.filter, S.showHidden, S.selected, ms.map((m) => [m.id, m.score, m.start, m.end, !!m.judge, m.feedback, m.hidden, m.novelty, m.first_seen, m.judge_error, m.category, m.vibe, m.in_story, m.story && m.story.id])]);
   if (!force && sig === S.sigMoments) return;
   S.sigMoments = sig;
   const cats = {};
@@ -561,6 +581,8 @@ function momentCard(m, i, cls) {
   const cat = catInfo(m.category);
   const chips = (m.why || []).map((w) => `<span class="chip">${esc(w)}</span>`).join('');
   const flags = [];
+  if (m.spicy) flags.push('<span class="flag warn" title="Romance / sexual content: YouTube and Instagram may age-restrict it or show it to fewer people. Check before posting.">⚠ spicy — may be age-restricted</span>');
+  else if (m.vibe === 'emotional') flags.push('<span class="flag good">🥺 emotional</span>');
   if (m.first_seen) flags.push('<span class="flag good">🆕 first seen</span>');
   if (j && j.spoiler) flags.push('<span class="flag warn">⚠ spoiler</span>');
   if (j && j.graphic_violence_in_opening) flags.push('<span class="flag warn" title="YouTube won\'t run ads if graphic violence is in the first 7 seconds">⚠ violent opening</span>');
@@ -568,10 +590,16 @@ function momentCard(m, i, cls) {
   if (m.judge_error) flags.push(`<span class="flag bad" title="${esc(m.judge_error)}">AI error</span>`);
   if (m.hidden) flags.push('<span class="flag">hidden</span>');
   const hook = momentHook(m);
-  return `<div class="moment ${cls} ${S.selected === m.id ? 'sel' : ''} ${m.hidden ? 'dim' : ''}" style="--i:${Math.min(i, 10)}" data-mid="${esc(m.id)}">
-    <div class="mtop"><span class="rank">#${m.rank}</span><span class="cat">${cat.emoji} ${esc(cat.label)}</span><span class="score" title="Overall score (0–100)">${cls ? 0 : Math.round(m.score)}</span></div>
+  const st = storyOf(m);
+  const others = storyMembers(m);
+  const storyBox = st && others.length ? `<div class="storytag" title="These moments are one event. Make clip condenses the whole thing into one reel that still makes sense: setup → big moments → his reactions.">
+      <b>📖 Story</b> · ${others.length + 1} highlights in ${fmt(st.end - st.start)} of stream → one reel (~30–60s)
+      <div class="smembers">${others.sort((a, b) => a.peak - b.peak).map((x) => `<span class="chip smember" data-act="mplay" data-t="${x.peak}" title="Preview this highlight">${catInfo(x.category).emoji} ${fmt(x.peak)}</span>`).join('')}</div></div>` : '';
+  return `<div class="moment ${cls} ${S.selected === m.id ? 'sel' : ''} ${m.hidden ? 'dim' : ''} ${storyBox ? 'story' : ''}" style="--i:${Math.min(i, 10)}" data-mid="${esc(m.id)}">
+    <div class="mtop"><span class="rank">#${m.rank}</span><span class="cat">${cat.emoji} ${esc(cat.label)}</span><span class="score" title="Overall score (0–100)${m.story_bonus ? ` · includes +${m.story_bonus} for a story with several highlights` : ''}">${cls ? 0 : Math.round(m.score)}</span></div>
     <div class="mtitle">${esc(momentTitle(m))}</div>
-    <div class="small muted">${fmt(m.start)} → ${fmt(m.end)} · ${Math.round(m.end - m.start)}s${j ? ` · AI ${j.virality}/100` : ''}</div>
+    <div class="small muted">${fmt(m.start)} → ${fmt(m.end)} · ${Math.round(m.end - m.start)}s${st ? ` · story ${fmt(st.start)} → ${fmt(st.end)}` : ''}${j ? ` · AI ${j.virality}/100` : ''}</div>
+    ${storyBox}
     ${hook ? `<div class="hook">“${esc(hook)}”${j ? '' : ' <span class="tiny muted">— hook idea</span>'}</div>` : ''}
     <div class="chips">${chips}${flags.join('')}</div>
     ${j && j.why ? `<div class="why small muted">${esc(j.why)}</div>` : (m.snippet ? `<div class="why small muted">“${esc(m.snippet.slice(0, 150))}…”</div>` : '')}
@@ -591,6 +619,7 @@ function onMomentClick(e) {
   if (!m) return;
   const actEl = e.target.closest('[data-act]');
   const act = actEl && actEl.dataset.act;
+  if (act === 'mplay') { const t = Number(actEl.dataset.t); return play(Math.max(0, t - 8), t + 12); }
   if (act === 'clip') return openEditor(m, null);
   if (act === 'up' || act === 'down') return vote(m, act);
   selectMoment(m.id, true);
@@ -831,8 +860,10 @@ function clipCard(c) {
        ${out && out.post ? `<a class="btn sm" href="${esc(out.post)}" target="_blank" rel="noopener">Post text</a>` : ''}
        <button class="btn sm danger" data-act="delete">Delete</button>`;
   const info = out ? ` · ${esc(out.size)} ${out.fps ? out.fps + 'fps' : ''} · ${esc(out.quality || '')} · source ${esc(out.source_size || '')}` : '';
+  const st = out && out.reel && out.reel.story;
+  const len = st ? `📖 story: ${fmt(c.end - c.start)} of stream → ${Math.round(out.duration)}s reel` : `${Math.round(c.end - c.start)}s`;
   return `<div class="ctitle">${esc(c.title || (m ? momentTitle(m) : 'Clip'))}</div>
-    <div class="tiny muted">${fmt(c.start)} → ${fmt(c.end)} · ${Math.round(c.end - c.start)}s · ${esc((c.edit && c.edit.layout) || '')}${info}</div>
+    <div class="tiny muted">${fmt(c.start)} → ${fmt(c.end)} · ${len} · ${esc((c.edit && c.edit.layout) || '')}${info}</div>
     ${c.needs_rerender && !running ? '<div class="notice tiny">Old captions were in the wrong language — Fine-tune → Re-render to fix this video.</div>' : ''}
     ${body}<div class="cacts">${acts}</div>`;
 }
@@ -859,7 +890,7 @@ async function onClipClick(e) {
 }
 
 // ----------------------------------------------------------------------------- clip editor
-const ED_TABS = [['trim', '✂ Trim'], ['layout', '⬒ Layout'], ['captions', '💬 Captions'], ['text', 'Aa Text'],
+const ED_TABS = [['trim', '✂ Trim'], ['reel', '⚡ Reel'], ['layout', '⬒ Layout'], ['captions', '💬 Captions'], ['text', 'Aa Text'],
   ['look', '🎨 Look'], ['audio', '🔊 Audio'], ['export', '⬇ Export']];
 
 function openEditor(m, clip) {
@@ -867,16 +898,161 @@ function openEditor(m, clip) {
   const edit = deepMerge(structuredClone(o.default_edit), clip ? clip.edit : {});
   if (!clip) {
     edit.hook.text = momentHook(m).toUpperCase();
+    const who = p.creator;
+    if (who && !who.own) {        // a stream from another channel: credit that creator
+      const home = (o.channel && o.channel.handle) || '@Kaustehh';
+      if (edit.credit === home) edit.credit = who.handle;
+      if (edit.outro && edit.outro.text) edit.outro.text = edit.outro.text.split(home).join(who.handle);
+    }
     if (p.options && p.options.credit) edit.credit = p.options.credit;
     edit.voiceover.text = (m.judge && m.judge.voiceover_line) || '';
     if (p.facecam) { edit.facecam = p.facecam; edit.layout = 'split'; }
   }
-  const start = clip ? clip.start : m.start;
-  const end = clip ? clip.end : m.end;
+  // a moment that's part of a longer event starts as a story cut of the whole event
+  const st = !clip && storyOf(m);
+  const start = clip ? clip.start : (st ? st.start : m.start);
+  const end = clip ? clip.end : (st ? st.end : m.end);
+  const r = edit.reel || {};
+  const lastSfx = clip && clip.outputs && clip.outputs.reel && clip.outputs.reel.sfx;
   S.fmts = {};
   S.ed = { m, clip, edit, start, end, title: clip ? (clip.title || '') : momentTitle(m), frameT: m ? m.peak : (start + end) / 2,
-    drag: null, dragging: false, tab: 'trim', caps: null, capsChanged: false };
+    drag: null, dragging: false, tab: st ? 'reel' : 'trim', caps: null, capsChanged: false,
+    story: null, storyKeep: r.story_keep || [], storyDrop: r.story_drop || [], storyTimer: 0, storySeq: 0,
+    sfxRows: Array.isArray(r.sfx_list) ? r.sfx_list.map((c) => ({ ...c })) : (lastSfx || []).map((c) => ({ ...c })),
+    sfxManual: Array.isArray(r.sfx_list) };
   renderEditor();
+}
+
+// ----------------------------------------------------------------------------- story cut (Reel tab)
+const ROLE_NAMES = { setup: 'Setup', build: 'Build-up', trigger: 'What happened', peak: 'Big moment', reaction: 'His reaction',
+  ending: 'Ending', extra: 'Good part', manual: 'You kept this' };
+
+function storyIsOn() {
+  const cb = $('#e_rstory');
+  const len = parseTime($('#e_end') ? $('#e_end').value : '') - parseTime($('#e_start') ? $('#e_start').value : '');
+  const want = $('#e_rslen') ? $('#e_rslen').value : 'auto';
+  const tgt = /^\d+$/.test(want) ? Number(want) : 58;
+  return !!(cb && cb.checked) && len >= Math.max(70, tgt + 15);
+}
+
+function queueStory(delay = 250) {
+  if (!S.ed) return;
+  clearTimeout(S.ed.storyTimer);
+  S.ed.storyTimer = setTimeout(loadStory, delay);
+}
+
+async function loadStory() {
+  const box = $('#e_story');
+  if (!S.ed || !box) return;
+  const s = parseTime($('#e_start').value), e = parseTime($('#e_end').value);
+  if (!storyIsOn() || Number.isNaN(s) || Number.isNaN(e)) {
+    S.ed.story = null;
+    box.innerHTML = `<div class="small muted">${$('#e_rstory').checked
+      ? 'This range is short — it already is one moment, so it plays as it is (with the hook, jump cuts and hits below). Make the range longer (Trim tab) to get a story cut.'
+      : 'Story cut is off — the clip plays the range as it is.'}</div>`;
+    $('#e_story_sum').textContent = '';
+    return;
+  }
+  const seq = ++S.ed.storySeq;
+  box.classList.add('busy');
+  try {
+    const plan = await POST(`/api/projects/${encodeURIComponent(S.pid)}/story`, {
+      start: s, end: e, target: $('#e_rslen').value, keep: S.ed.storyKeep, drop: S.ed.storyDrop,
+      hook: $('#e_rhook').checked, hook_len: Number($('#e_rhooklen').value) });
+    if (!S.ed || seq !== S.ed.storySeq) return;
+    S.ed.story = plan;
+    renderStory();
+  } catch (err) {
+    if (S.ed && seq === S.ed.storySeq) box.innerHTML = `<div class="small" style="color:var(--red)">${esc(err.message)}</div>`;
+  } finally {
+    box.classList.remove('busy');
+  }
+}
+
+function renderStory() {
+  const p = S.ed && S.ed.story;
+  const box = $('#e_story');
+  if (!p || !box) return;
+  const [rs, re] = p.range;
+  const span = Math.max(1, re - rs);
+  const pct = (t) => `${(((t - rs) / span) * 100).toFixed(3)}%`;
+  const hook = p.hook_len || 0;
+  const total = p.duration + hook;
+  $('#e_story_sum').innerHTML = `<b>${fmt(span)}</b> of stream → <b>${Math.round(total)}s</b> reel${hook ? ` (incl. ${hook.toFixed(1)}s hook)` : ''} · ${p.segments.length} parts · ${p.skips.length} time skip${p.skips.length === 1 ? '' : 's'} <span class="tiny muted">+ 3s end card</span>`;
+  const beats = p.beats.map((b) => {
+    const kind = b.kind === 'his' ? '🎙 him' : b.kind === 'game' ? '🎮 game' : '💥 action';
+    const tip = `${b.keep ? (ROLE_NAMES[b.role] || 'Kept') : 'Cut'} · ${fmt(b.a)} · ${kind}${b.text ? ' · “' + b.text + '”' : ''} — click to ${b.keep ? 'cut it' : 'keep it'}`;
+    return `<div class="beat ${b.keep ? 'keep role-' + (b.role || 'extra') : ''} k-${b.kind}" data-beat="${b.id}" style="left:${pct(b.a)};width:max(3px, ${(((b.b - b.a) / span) * 100).toFixed(3)}%)" title="${esc(tip)}"></div>`;
+  }).join('');
+  const peaks = (p.peaks || []).map(([t], i) => `<div class="speak ${i === 0 ? 'main' : ''}" style="left:${pct(t)}" title="${i === 0 ? 'The big moment' : 'Highlight'} at ${fmt(t)}"></div>`).join('');
+  const parts = p.segments.map(([a, b, role], i) => {
+    const text = p.beats.filter((x) => x.keep && x.a >= a - 0.2 && x.b <= b + 0.3).map((x) => x.text).filter(Boolean).join(' ');
+    const skip = p.skips.find(([k]) => k === i - 1);
+    return `${skip ? `<div class="sskip">⏩ ${fmt(skip[1])} skipped</div>` : ''}
+      <div class="spart role-${role}"><span class="srole">${esc(ROLE_NAMES[role] || role)}</span><span class="tiny muted">${fmt(a)} · ${(b - a).toFixed(1)}s</span>
+        <span class="stext">${text ? '“' + esc(text.slice(0, 120)) + '”' : '<i class="muted">(no words — action / reaction)</i>'}</span>
+        <button type="button" class="btn sm ghost" data-ed="splay" data-a="${a}" data-b="${b}" title="Preview this part">▶</button>
+        <button type="button" class="btn sm ghost" data-ed="scut" data-a="${a}" data-b="${b}" title="Cut this part">✕</button></div>`;
+  }).join('');
+  box.innerHTML = `<div class="strip">${beats}${peaks}</div>
+    <div class="slegend tiny muted"><span class="slg role-setup"></span>setup <span class="slg role-peak"></span>big moment <span class="slg role-reaction"></span>reaction <span class="slg role-trigger"></span>what happened <span class="slg role-extra"></span>good part <span class="slg cut"></span>cut</div>
+    <div class="sparts">${parts}</div>
+    <div id="e_splay" class="player-frame hidden" style="margin-top:8px"></div>`;
+}
+
+function toggleBeat(id) {
+  const p = S.ed && S.ed.story;
+  const b = p && p.beats.find((x) => x.id === id);
+  if (!b) return;
+  const r = [b.a, b.b];
+  const same = ([x, y]) => Math.abs(x - r[0]) < 0.05 && Math.abs(y - r[1]) < 0.05;
+  S.ed.storyKeep = S.ed.storyKeep.filter((x) => !same(x));
+  S.ed.storyDrop = S.ed.storyDrop.filter((x) => !same(x));
+  (b.keep ? S.ed.storyDrop : S.ed.storyKeep).push(r);
+  queueStory(0);
+}
+
+function soundOptions(cur) {
+  const kinds = (S.sfx && S.sfx.kinds) || [];
+  const lib = S.lib ? [...S.lib.patches.filter((p) => p.have), ...(S.lib.custom || []).filter((c) => c.kind === 'patch')] : [];
+  return (lib.length ? `<optgroup label="Your trending sounds">${lib.map((p) => `<option value="lib:${esc(p.id)}" ${'lib:' + p.id === cur ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</optgroup>` : '')
+    + `<optgroup label="Built-in">${kinds.map((k) => `<option value="${k.id}" ${k.id === cur ? 'selected' : ''}>${esc(k.label.split(' — ')[0])}</option>`).join('')}</optgroup>`;
+}
+
+function fillMusicSelect() {
+  const sel = $('#e_rmusic');
+  if (!sel || !S.ed) return;
+  const cur = String((S.ed.edit.reel || {}).music || 'auto');
+  const L = S.lib || { music: [], beds: [], custom: [] };
+  const mine = [...(L.music || []).filter((x) => x.have), ...(L.custom || []).filter((c) => c.kind === 'music')];
+  sel.innerHTML = opt('auto', 'Auto — a track that fits the story\'s mood', cur) + opt('off', 'Off — original stream audio only', cur)
+    + (mine.length ? `<optgroup label="Your tracks">${mine.map((x) => opt(x.id, x.name, cur)).join('')}</optgroup>` : '')
+    + `<optgroup label="Januzz beats">${(L.beds || []).map((b) => opt('bed:' + b.id, b.name, cur)).join('')}</optgroup>`;
+}
+
+function renderSfxRows() {
+  const box = $('#e_sfxlist');
+  if (!box || !S.ed) return;
+  const rows = S.ed.sfxRows || [];
+  box.innerHTML = (rows.length ? rows.map((c, i) => `<div class="sfxrow" data-row="${i}">
+      <input type="number" step="0.1" min="0" value="${Number(c.t).toFixed(1)}" data-sfx="t" title="Seconds into the reel">
+      <select data-sfx="sound">${soundOptions(c.sound || c.kind)}</select>
+      <button type="button" class="btn sm ghost" data-ed="sfxplay" data-kind="${esc(c.sound || c.kind)}" title="${esc(c.why || 'Listen')}">▶</button>
+      <button type="button" class="btn sm ghost" data-ed="sfxdel" data-row="${i}" title="Remove">✕</button></div>`).join('')
+    : `<div class="small muted">${S.ed.clip && S.ed.clip.outputs ? 'No sounds on this clip.' : 'Sounds are placed automatically when you render — after that you can move, change or remove each one here.'}</div>`)
+    + `<div class="row" style="margin-top:6px"><button type="button" class="btn sm" data-ed="sfxadd">＋ Add a sound</button>
+       ${S.ed.sfxManual ? '<button type="button" class="btn sm ghost" data-ed="sfxauto">↺ Automatic placement</button><span class="tiny muted">Your placement is used on the next render.</span>' : '<span class="tiny muted">Automatic placement</span>'}</div>`;
+}
+
+async function loadSfxCatalog() {
+  try { S.sfx = await GET('/api/sfx'); } catch (_) { S.sfx = S.sfx || { kinds: [], folder: '' }; }
+  try { S.lib = await GET('/api/library'); } catch (_) { /* keep what we had */ }
+  fillMusicSelect();
+  const box = $('#e_sfxkinds');
+  if (box && S.sfx) {
+    box.innerHTML = S.sfx.kinds.map((k) => `<button type="button" class="chip sfxk" data-ed="sfxplay" data-kind="${k.id}" title="${esc(k.label)}${k.mine ? ` — using your ${k.mine} file${k.mine > 1 ? 's' : ''}` : ' — built-in'}">▶ ${esc(k.label.split(' — ')[0])}${k.mine ? ' ★' : ''}</button>`).join('');
+  }
+  renderSfxRows();
 }
 
 function nudges(which) {
@@ -887,7 +1063,8 @@ function renderEditor() {
   const o = S.options, ed = S.ed, e = ed.edit;
   const t = Object.assign({}, o.themes[e.theme] || o.themes.januzz, e.colors || {});
   const m = ed.m;
-  const rendered = ed.clip && ed.clip.outputs && ed.clip.outputs.source;
+  const storyCut = ed.clip && ed.clip.outputs && ed.clip.outputs.reel && ed.clip.outputs.reel.story;
+  const rendered = ed.clip && ed.clip.outputs && ed.clip.outputs.source && !storyCut;
   const pct = (v) => `${Math.round(v * 100)}%`;
   const sec = (v) => `${Number(v).toFixed(1)}s`;
   const signed = (v) => (v > 0 ? '+' : '') + Number(v).toFixed(2);
@@ -909,6 +1086,8 @@ function renderEditor() {
           <div class="srcplayer">
             ${rendered ? `<div class="small muted" style="margin-bottom:6px">HD section — scrub to the exact frame, then use the Trim tab buttons</div>
               <video id="e_src" controls preload="metadata" src="${esc(ed.clip.outputs.source)}"></video>`
+              : storyCut ? `<div class="small muted" style="margin-bottom:6px">The story as it was cut (before captions &amp; effects) — use it to place sounds (＋ Add a sound uses the playhead)</div>
+              <video id="e_src" controls preload="metadata" src="${esc(ed.clip.outputs.source)}"></video><div id="e_prev" class="player-frame hidden" style="margin-top:10px"></div>`
               : '<div class="small muted">Live preview of your layout on the left. After the first render, the HD section appears here for frame-exact trimming.</div><div id="e_prev" class="player-frame hidden" style="margin-top:10px"></div>'}
           </div>
         </div>
@@ -926,9 +1105,91 @@ function renderEditor() {
             ${rendered ? `<div class="row" style="margin-top:10px"><button class="btn sm" data-ed="setstart">⇤ Set start at playhead</button><button class="btn sm" data-ed="setend">Set end at playhead ⇥</button></div>
               <div class="tiny muted" style="margin-top:6px">Use the HD player on the left to find the exact frame. To go <i>beyond</i> the current section, use the ± buttons.</div>`
               : '<div class="row" style="margin-top:10px"><button class="btn sm" data-ed="preview">▶ Preview this range</button></div>'}
+            <div class="tiny muted" style="margin-top:8px">Longer than ~75 s? Then this is the stretch of stream the <b>📖 story cut</b> (Reel tab) picks the best parts from — the reel itself stays 30–60 s.</div>
           </fieldset>
           <fieldset><legend>Fades</legend><div class="grid2">
             ${slider('e_fin', 'Fade in', e.fade.in, 0, 2, 0.1, sec)}${slider('e_fout', 'Fade out', e.fade.out, 0, 2, 0.1, sec)}</div></fieldset>
+        </div>
+
+        <div class="edpane ${ed.tab === 'reel' ? 'on' : ''}" data-pane="reel">
+          ${(() => {
+            const r = Object.assign({ hook: 'auto', hook_len: 2, hook_at: null, tighten: true, max_gap: 0.6, punch: 'auto', punch_zoom: 1.25,
+              punch_ranges: null, watermark_hop: true, end_card: true, end_sfx: true, title: '', story: 'auto', story_len: 'auto',
+              sfx: 'auto', sfx_volume: 1, flash: true, shake: true, emoji: true, labels: true, music: 'auto', music_volume: 0.12,
+              memes: true, zoomcuts: true }, e.reel || {});
+            const did = ed.clip && ed.clip.outputs && ed.clip.outputs.reel;
+            const fmtR = (rs) => (rs || []).map(([a, b]) => `${a.toFixed(1)}–${b.toFixed(1)}s`).join(', ');
+            const ds = did && did.story;
+            return `
+          <div class="small muted" style="margin-bottom:10px">Automatic reel editing — what makes a viewer stop scrolling and watch to the end. Everything is on by default; change anything by hand.</div>
+          ${did ? `<div class="notice small" style="margin:0 0 12px">Last render: ${ds ? `story ${fmt(ds.range[1] - ds.range[0])} of stream → ${Math.round(ds.duration)}s in ${ds.segments.length} parts · ` : ''}${did.hook ? `hook ${did.hook[0].toFixed(1)}–${did.hook[1].toFixed(1)}s played first · ` : ''}${did.cuts ? `${did.cuts} pauses cut (${did.cut_seconds}s) · ` : ''}${(did.punches || []).length ? `punch-in at ${fmtR(did.punches)} · ` : ''}${(did.sfx || []).length ? `${did.sfx.length} sounds · ` : ''}${did.fx && did.fx.emoji && did.fx.emoji.length ? did.fx.emoji.join(' ') + ' · ' : ''}${did.end_card ? 'end card' : 'no end card'}</div>` : ''}
+          <fieldset class="storyfs"><legend>📖 Story cut — the whole story in one reel</legend>
+            ${chk('e_rstory', 'Tell the whole story: keep the setup, the big moments and his reactions — cut everything boring in between', r.story !== 'off')}
+            <div class="grid2" style="margin-top:8px;align-items:end">
+              <label>Reel length <select id="e_rslen">${opt('auto', 'Auto (25–60s, by content)', String(r.story_len))}${[30, 45, 60, 90].map((v) => opt(String(v), `About ${v}s`, String(r.story_len))).join('')}</select></label>
+              <div class="small" id="e_story_sum"></div>
+            </div>
+            <div id="e_story" class="storybox"><div class="small muted">Planning the story…</div></div>
+            <div class="row" style="margin-top:8px"><button type="button" class="btn sm" data-ed="storyreset">↺ Automatic picks</button>
+              <span class="tiny muted">Click a block (or ✕) to cut a part, click a grey block to keep it. The range comes from the Trim tab.</span></div>
+          </fieldset>
+          <fieldset><legend>🎣 Cold-open hook — the big reaction plays first</legend>
+            ${chk('e_rhook', 'Play the biggest reaction first, then the story', r.hook !== 'off')}
+            <div class="grid2" style="margin-top:8px">
+              ${slider('e_rhooklen', 'Hook length', r.hook_len, 1, 3, 0.1, sec)}
+              <label>Which moment (seconds into the clip) <input id="e_rhookat" type="text" placeholder="auto = his loudest reaction" value="${r.hook_at == null ? '' : r.hook_at}"></label>
+            </div>
+          </fieldset>
+          <fieldset><legend>✂ No dead air — jump cuts</legend>
+            ${chk('e_rtight', 'Cut pauses where nobody talks and nothing loud happens', r.tighten)}
+            <div style="margin-top:8px">${slider('e_rgap', 'Cut pauses longer than', r.max_gap, 0.4, 1.5, 0.1, sec)}</div>
+            <div class="tiny muted">Never cuts near the big reaction, and never more than a third of the clip.</div>
+          </fieldset>
+          <fieldset><legend>🔍 Punch-in on the reaction</legend>
+            ${chk('e_rpunch', 'Zoom into the facecam when he reacts', r.punch !== 'off')}
+            <div class="grid2" style="margin-top:8px">
+              ${slider('e_rpz', 'Zoom', r.punch_zoom, 1.1, 1.6, 0.05, (v) => v.toFixed(2) + '×')}
+              <label>When (seconds, e.g. 12.0-14.5 — into the reel for a story cut) <input id="e_rpr" type="text" placeholder="auto = at the reaction" value="${(r.punch_ranges || []).map(([a, b]) => a + '-' + b).join(', ')}"></label>
+            </div>
+          </fieldset>
+          <fieldset><legend>✨ Highlight the big moment</legend>
+            <div class="grid2">
+              ${chk('e_rflash', 'White flash on the hit', r.flash)}
+              ${chk('e_rshake', 'Camera shake', r.shake)}
+              ${chk('e_remoji', 'Emoji pop (😂 😱 🔥 😳 …)', r.emoji)}
+              ${chk('e_rlabels', '“2 MINUTES LATER” cards on time skips', r.labels)}
+            </div>
+            <div class="tiny muted" style="margin-top:6px">The captions also get bigger on the big moment, and the facecam punches in. Calm moments (romance, emotional) get no flash/shake.</div>
+          </fieldset>
+          <fieldset><legend>🔊 Sounds — trending memes + hits, placed by what he says and does</legend>
+            ${did && (did.mood || (did.sfx || []).length) ? `<div class="notice small" style="margin:0 0 10px">${did.mood ? `Mood: <b>${MOOD_EMOJI[did.mood] || ''} ${esc(did.mood)}</b>` : ''}${did.music ? ` · music: <b>${esc(did.music.name)}</b>` : ''}${(did.sfx || []).filter((c) => c.why).length ? `<br>${did.sfx.filter((c) => c.why).map((c) => `${EVENT_EMOJI[c.event] || '🔊'} ${esc(c.label)} at ${Number(c.t).toFixed(1)}s — ${esc(c.why)}`).join('<br>')}` : ''}${did.suggest ? `<br>💡 Trending audio to add in Instagram: <b>${esc(did.suggest.name)}</b>` : ''}</div>` : ''}
+            ${chk('e_rsfxon', 'Hits: whoosh on time skips, rewind after the hook, riser + boom on the big moment', r.sfx !== 'off')}
+            ${chk('e_rmemes', 'Meme sounds on what he says / does (Fahh, Are Baap Re, Wasted, Moye Moye… from your Sounds library)', r.memes !== false)}
+            <div style="margin-top:8px">${slider('e_rsfxvol', 'Effects volume', r.sfx_volume, 0, 2, 0.05, pct)}</div>
+            <div id="e_sfxlist" class="sfxlist"></div>
+            <div class="small muted" style="margin:10px 0 6px">Listen (★ = your own file is used):</div>
+            <div id="e_sfxkinds" class="sfxkinds"></div>
+            <div class="row" style="margin-top:8px"><a class="btn sm" href="#/sounds" data-ed="close">🎵 Add trending sounds…</a></div>
+          </fieldset>
+          <fieldset><legend>🎵 Background music</legend>
+            <label>Music <select id="e_rmusic"></select></label>
+            <div style="margin-top:8px">${slider('e_rmusvol', 'Music volume', r.music_volume, 0.02, 0.4, 0.01, pct)}</div>
+            <div class="tiny muted" style="margin-top:6px">Auto picks a track for the story's mood from your Sounds library (or a Januzz beat), starts it after the hook, lands its beat drop on the big moment and ducks it under his voice.</div>
+          </fieldset>
+          <fieldset><legend>🎬 Motion</legend>
+            ${chk('e_rzoom', 'Zoom cuts: the gameplay steps a little closer on every other part', r.zoomcuts !== false)}
+            ${chk('e_rtake', 'Gameplay full screen while the action plays (crash, stunt — he is quiet)', r.takeover !== false)}
+            ${chk('e_rgrade', 'Black & white on the “uh-oh” beats (fail, awkward silence)', r.mood_grade !== false)}
+            ${chk('e_rmdrop', 'Music drops out on the punchline so his reaction lands in silence', r.music_drop !== false)}
+            ${chk('e_rcut', 'Reaction-meme cutaways (your pictures from the Sounds page)', r.cutaways !== false)}
+          </fieldset>
+          <fieldset><legend>🏷 Branding</legend>
+            ${chk('e_rhop', 'Credit jumps between two spots (hard to crop out when reposted)', r.watermark_hop)}
+            ${chk('e_rend', 'Freeze-frame end card: dim + logo + @handle', r.end_card)}
+            ${chk('e_rsfx', 'Play a "boom" when the logo appears', r.end_sfx)}
+            <label style="margin-top:8px">Title strip (Card layout) <input id="e_rtitle" type="text" maxlength="70" placeholder="auto = the clip title" value="${esc(r.title || '')}"></label>
+          </fieldset>`;
+          })()}
         </div>
 
         <div class="edpane ${ed.tab === 'layout' ? 'on' : ''}" data-pane="layout">
@@ -952,6 +1213,7 @@ function renderEditor() {
         <div class="edpane ${ed.tab === 'captions' ? 'on' : ''}" data-pane="captions">
           <fieldset><legend>Style</legend>
             <div class="row">${chk('e_cap', 'Show captions', e.captions.enabled)}${chk('e_upper', 'UPPERCASE', e.captions.uppercase)}</div>
+            <div style="margin-top:6px">${chk('e_chis', 'Only his words — leave out game characters (the game shows its own subtitles)', e.captions.his_only !== false)}</div>
             <div class="grid3" style="margin-top:8px">
               <label>Style <select id="e_cstyle">${Object.entries(o.caption_styles).map(([k, d]) => opt(k, k[0].toUpperCase() + k.slice(1), e.captions.style, d)).join('')}</select></label>
               <label>Words / line <select id="e_wpl">${[1, 2, 3, 4, 5].map((n) => opt(n, n, e.captions.words_per_line)).join('')}</select></label>
@@ -1051,6 +1313,8 @@ function renderEditor() {
   updateLength();
   updateMock();
   loadCaptionLines(false);
+  queueStory(0);
+  loadSfxCatalog();
 }
 
 function swatches(t) {
@@ -1144,6 +1408,8 @@ function bindEditor() {
     const nudge = ev.target.closest('[data-nudge]');
     const lay = ev.target.closest('[data-layout]');
     const optEl = ev.target.closest('.opt');
+    const beat = ev.target.closest('[data-beat]');
+    if (beat) return toggleBeat(Number(beat.dataset.beat));
     if (tab) {
       S.ed.tab = tab.dataset.tab;
       $$('.edtab', modal).forEach((x) => x.classList.toggle('on', x === tab));
@@ -1164,13 +1430,14 @@ function bindEditor() {
       inp.value = fmtExact(Math.max(0, (Number.isNaN(v) ? 0 : v) + Number(d)));
       updateLength();
       if (which === 'start') { S.ed.frameT = parseTime(inp.value) + 1; loadFrame(); }
+      queueStory(500);
       return;
     }
     if (lay) {
       S.ed.edit.layout = lay.dataset.layout;
       $$('.lay', modal).forEach((x) => x.classList.toggle('on', x === lay));
       $('#e_laydesc').textContent = S.options.layouts[S.ed.edit.layout] || '';
-      if (S.ed.edit.layout === 'split' && !S.ed.edit.facecam) toast('Draw a box around the webcam on the picture (or press Find facecam).');
+      if (['split', 'card'].includes(S.ed.edit.layout) && !S.ed.edit.facecam) toast('Draw a box around the webcam on the picture (or press Find facecam).');
       updateMock();
       return;
     }
@@ -1186,6 +1453,39 @@ function bindEditor() {
       $(act === 'setstart' ? '#e_start' : '#e_end').value = fmtExact(abs);
       updateLength();
       toast(`${act === 'setstart' ? 'Start' : 'End'} set to ${fmtExact(abs)}`, 'ok', 2500);
+      return;
+    }
+    if (act === 'storyreset') { S.ed.storyKeep = []; S.ed.storyDrop = []; return queueStory(0); }
+    if (act === 'splay') {
+      const pv = $('#e_splay');
+      if (pv) { pv.classList.remove('hidden'); play(Number(b.dataset.a), Number(b.dataset.b), '#e_splay'); }
+      return;
+    }
+    if (act === 'scut') { S.ed.storyDrop.push([Number(b.dataset.a), Number(b.dataset.b)]); return queueStory(0); }
+    if (act === 'sfxplay') {
+      try { if (S.sfxAudio) S.sfxAudio.pause(); } catch (_) { /* ignore */ }
+      const k = b.dataset.kind || '';
+      S.sfxAudio = new Audio(k.startsWith('lib:') ? `/api/library/${encodeURIComponent(k.slice(4))}/play`
+        : `/api/sfx/${encodeURIComponent(k)}?seed=${encodeURIComponent((S.ed.clip && S.ed.clip.id) || '')}`);
+      S.sfxAudio.play().catch(() => toast("Couldn't play that sound.", 'error'));
+      return;
+    }
+    if (act === 'sfxdel') { S.ed.sfxRows.splice(Number(b.dataset.row), 1); S.ed.sfxManual = true; return renderSfxRows(); }
+    if (act === 'sfxadd') {
+      const v = $('#e_src');
+      S.ed.sfxRows.push({ t: v ? Math.round(v.currentTime * 10) / 10 : 1, sound: 'boom', gain: null });
+      S.ed.sfxRows.sort((x, y) => x.t - y.t);
+      S.ed.sfxManual = true;
+      return renderSfxRows();
+    }
+    if (act === 'sfxauto') {
+      const last = S.ed.clip && S.ed.clip.outputs && S.ed.clip.outputs.reel && S.ed.clip.outputs.reel.sfx;
+      S.ed.sfxManual = false;
+      S.ed.sfxRows = (last || []).map((c) => ({ ...c }));
+      return renderSfxRows();
+    }
+    if (act === 'sfxfolder') {
+      try { const r = await POST('/api/sfx/open'); toast(`Your sounds folder: ${r.folder}`, 'ok', 7000); loadSfxCatalog(); } catch (err) { toast(err.message, 'error'); }
       return;
     }
     if (act === 'capreload') return loadCaptionLines(true);
@@ -1209,8 +1509,8 @@ function bindEditor() {
         const r = await POST(`/api/projects/${encodeURIComponent(S.pid)}/facecam`);
         if (r.box) {
           S.ed.edit.facecam = r.box;
-          S.ed.edit.layout = 'split';
-          $$('.lay', modal).forEach((x) => x.classList.toggle('on', x.dataset.layout === 'split'));
+          if (!['split', 'card'].includes(S.ed.edit.layout)) S.ed.edit.layout = 'split';
+          $$('.lay', modal).forEach((x) => x.classList.toggle('on', x.dataset.layout === S.ed.edit.layout));
           drawBox();
           updateMock();
           toast('Webcam found — adjust the box if needed.', 'ok');
@@ -1238,16 +1538,26 @@ function bindEditor() {
       S.ed.capsChanged = true;
       return;
     }
+    const sx = ev.target.closest('[data-sfx]');
+    if (sx) {
+      const row = S.ed.sfxRows[Number(sx.closest('[data-row]').dataset.row)];
+      if (row) row[sx.dataset.sfx] = sx.dataset.sfx === 't' ? Math.max(0, Number(sx.value) || 0) : sx.value;
+      S.ed.sfxManual = true;
+      return;
+    }
     if (ev.target.type === 'range' && S.fmts[ev.target.id]) {
       const v = $(`#${ev.target.id}_v`);
       if (v) v.textContent = S.fmts[ev.target.id](Number(ev.target.value));
     }
-    if (ev.target.id === 'e_start' || ev.target.id === 'e_end') updateLength();
+    if (ev.target.id === 'e_start' || ev.target.id === 'e_end') { updateLength(); queueStory(700); }
+    if (ev.target.id === 'e_rhooklen') queueStory(400);
     updateMock();
   };
   modal.onchange = (ev) => {
     if (ev.target.id === 'e_theme') { S.ed.edit.theme = ev.target.value; S.ed.edit.colors = {}; refreshSwatches(); }
     if (ev.target.id === 'e_voeng') { S.ed.edit.voiceover.voice = ''; fillVoices(); }
+    if (['e_rstory', 'e_rslen', 'e_rhook'].includes(ev.target.id)) { queueStory(0); updateLength(); }
+    if (ev.target.closest('[data-sfx]')) renderSfxRows();
     updateMock();
   };
   // facecam box: drag inside = move · corner = resize · elsewhere = draw a new box
@@ -1299,7 +1609,7 @@ function bindEditor() {
     S.ed.drag = null;
     if (d && d.w > 0.03 && d.h > 0.03) {
       S.ed.edit.facecam = { x: +d.x.toFixed(4), y: +d.y.toFixed(4), w: +d.w.toFixed(4), h: +d.h.toFixed(4) };
-      if (S.ed.edit.layout !== 'split') {
+      if (!['split', 'card'].includes(S.ed.edit.layout)) {
         S.ed.edit.layout = 'split';
         $$('.lay').forEach((x) => x.classList.toggle('on', x.dataset.layout === 'split'));
       }
@@ -1362,7 +1672,10 @@ function updateLength() {
   const el = $('#e_len');
   if (Number.isNaN(s) || Number.isNaN(e)) { el.textContent = 'Use times like 1:23:45.5 or seconds.'; return; }
   const len = e - s;
-  el.innerHTML = len >= 1 ? `Length: <b>${len.toFixed(1)}s</b>${len > 180 ? ' — longer than 3 min (too long for Shorts/Reels)' : ''}` : '<span style="color:var(--red)">End must be after start.</span>';
+  const story = $('#e_rstory') && $('#e_rstory').checked && len >= STORY_MIN;
+  el.innerHTML = len < 1 ? '<span style="color:var(--red)">End must be after start.</span>'
+    : story ? `Range: <b>${fmt(len)}</b> of stream → the 📖 story cut turns it into one 30–60 s reel (see the Reel tab)`
+      : `Length: <b>${len.toFixed(1)}s</b>${len > 180 ? ' — longer than 3 min (too long for Shorts/Reels)' : ''}`;
 }
 
 function readEditor() {
@@ -1382,11 +1695,28 @@ function readEditor() {
   e.captions = {
     enabled: $('#e_cap').checked, uppercase: $('#e_upper').checked, style: val('#e_cstyle'), words_per_line: n('#e_wpl'),
     size: 'm', scale: n('#e_cscale'), y: n('#e_cy'), offset: n('#e_coff'), position: val('#e_cpos'), source: val('#e_csrc'),
+    his_only: $('#e_chis').checked,
   };
   e.hook = { text: val('#e_hook').trim(), duration: n('#e_hookdur'), size: n('#e_hooksize'), position: groupVal('hookpos') || 'top' };
   e.credit = val('#e_credit').trim();
   e.credit_position = groupVal('creditpos') || 'top';
   e.outro = { enabled: $('#e_outro').checked, text: val('#e_outrotext').trim(), duration: n('#e_outrodur') };
+  const hookAt = val('#e_rhookat').trim();
+  const ranges = val('#e_rpr').split(',').map((x) => x.trim().split('-').map(Number)).filter((r) => r.length === 2 && r.every(Number.isFinite) && r[1] > r[0]);
+  e.reel = {
+    hook: $('#e_rhook').checked ? 'auto' : 'off', hook_len: n('#e_rhooklen'), hook_at: hookAt && Number.isFinite(+hookAt) ? +hookAt : null,
+    tighten: $('#e_rtight').checked, max_gap: n('#e_rgap'), punch: $('#e_rpunch').checked ? 'auto' : 'off', punch_zoom: n('#e_rpz'),
+    punch_ranges: ranges.length ? ranges : null, watermark_hop: $('#e_rhop').checked, end_card: $('#e_rend').checked,
+    end_sfx: $('#e_rsfx').checked, title: val('#e_rtitle').trim(),
+    story: $('#e_rstory').checked ? 'auto' : 'off', story_len: val('#e_rslen'),
+    story_keep: S.ed.storyKeep.length ? S.ed.storyKeep : null, story_drop: S.ed.storyDrop.length ? S.ed.storyDrop : null,
+    sfx: $('#e_rsfxon').checked ? 'auto' : 'off', sfx_volume: n('#e_rsfxvol'),
+    sfx_list: S.ed.sfxManual ? S.ed.sfxRows.filter((c) => c.sound || c.kind).map((c) => ({ t: Number(c.t) || 0, sound: c.sound || c.kind, gain: c.gain || null })) : null,
+    memes: $('#e_rmemes').checked, zoomcuts: $('#e_rzoom').checked, takeover: $('#e_rtake').checked,
+    mood_grade: $('#e_rgrade').checked, music_drop: $('#e_rmdrop').checked, cutaways: $('#e_rcut').checked,
+    flash: $('#e_rflash').checked, shake: $('#e_rshake').checked, emoji: $('#e_remoji').checked, labels: $('#e_rlabels').checked,
+    music: val('#e_rmusic') || (S.ed.edit.reel && S.ed.edit.reel.music) || 'auto', music_volume: n('#e_rmusvol'),
+  };
   e.theme = val('#e_theme');
   e.font = val('#e_font');
   e.progress_bar = $('#e_bar').checked;
@@ -1430,7 +1760,14 @@ function updateMock() {
     html += `<div class="mfg" style="top:${camTop}%;height:${cam}%;filter:${filt};background-image:${bgImg};background-size:${100 / box.w}% ${100 / box.h}%;background-position:${posX}% ${posY}%"></div>`;
     html += `<div class="mfg" style="top:${gameTop}%;height:${100 - cam}%;filter:${filt};background-image:${bgImg};background-size:cover;background-position:${e.focus_x * 100}% center"></div>`;
     html += `<div style="position:absolute;left:0;right:0;top:calc(${e.facecam_position === 'bottom' ? 100 - cam : cam}% - 1px);height:2px;background:${t.primary}"></div>`;
-  } else if (e.layout === 'crop' || e.layout === 'split') {
+  } else if (e.layout === 'card' && box) {
+    const posX = box.w < 1 ? (box.x / (1 - box.w)) * 100 : 0, posY = box.h < 1 ? (box.y / (1 - box.h)) * 100 : 0;
+    html = `<div class="mbg" style="background:${bgImg} center/cover;filter:blur(6px) brightness(.6)"></div>`;
+    html += `<div class="mfg" style="top:35.2%;bottom:0;filter:${filt};background-image:${bgImg};background-size:cover;background-position:${e.focus_x * 100}% center"></div>`;
+    html += `<div class="mfg" style="left:3.7%;right:3.7%;top:5.2%;height:25%;outline:2px solid #F5C826;filter:${filt};background-image:${bgImg};background-size:${100 / box.w}% auto;background-position:${posX}% ${posY}%"></div>`;
+    const title = (e.reel && e.reel.title) || S.ed.title || '';
+    if (title) html += `<div style="position:absolute;left:4%;right:4%;top:31%;text-align:center;font:600 8px 'Segoe UI';color:#fff;text-shadow:0 1px 2px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(title)}</div>`;
+  } else if (e.layout === 'crop' || e.layout === 'split' || e.layout === 'card') {
     html += `<div class="mfg" style="top:0;bottom:0;filter:${filt};background-image:${bgImg};background-size:cover;background-position:${e.focus_x * 100}% center"></div>`;
   } else {
     html += `<div class="mfg" style="top:0;bottom:0;filter:${filt};background-image:${bgImg};background-size:contain;background-repeat:no-repeat;background-position:center"></div>`;
@@ -1444,13 +1781,15 @@ function updateMock() {
   }
   if (e.captions.enabled) {
     const sample = ['THIS', 'IS', 'INSANE'].slice(0, Math.max(1, e.captions.words_per_line));
-    const words = sample.map((w, i) => (i === 1 || sample.length === 1) && e.captions.style !== 'clean' ? `<span style="color:${t.primary}">${w}</span>` : w);
+    const hiCol = e.captions.style === 'highlight' ? '#FFE100' : t.primary;
+    const words = sample.map((w, i) => (i === 1 || sample.length === 1) && e.captions.style !== 'clean' ? `<span style="color:${hiCol}">${w}</span>` : w);
     const shift = e.captions.y;
     let pos;
     if (e.captions.position === 'top') pos = `top:${22 - shift}%`;
     else if (e.captions.position === 'middle') pos = `top:${46 - shift}%`;
     else if (e.captions.position === 'bottom') pos = `bottom:${22 + shift}%`;
     else if (e.layout === 'split' && box) pos = `top:calc(${(e.facecam_position === 'bottom' ? 100 - e.top_ratio * 100 : e.top_ratio * 100) - shift}% - 9px)`;
+    else if (e.layout === 'card' && box) pos = `top:calc(${75.2 - shift}% - 9px)`;
     else pos = `bottom:${27 + shift}%`;
     const bx = e.captions.style === 'boxed' ? 'background:#000a;padding:2px 4px;border-radius:4px;' : '';
     html += `<div class="mcap" style="${pos};font-size:${15 * e.captions.scale}px;color:${t.text};${bx}${e.captions.uppercase ? '' : 'text-transform:none;'}">${words.join(' ')}</div>`;
@@ -1486,6 +1825,151 @@ async function submitEditor(btn) {
     toast(err.message, 'error');
     btn.disabled = false;
   }
+}
+
+// ----------------------------------------------------------------------------- sounds library
+const EVENT_EMOJI = { shock: '😱', fail: '💀', win: '🏆', sus: '🤨', awkward: '😶', spicy: '😳', funny: '😂', sad: '🥺', hype: '🔥', twist: '🌀', ending: '🎬' };
+const MOOD_EMOJI = { hype: '🔥', funny: '😂', sneaky: '🤫', spicy: '💃', romantic: '💕', sad: '🥺', chill: '🌙', suspense: '👀' };
+
+async function viewSounds() {
+  $('#app').innerHTML = '<div class="view"><div class="skel" style="height:300px"></div></div>';
+  try {
+    S.lib = await GET('/api/library');
+  } catch (e) {
+    $('#app').innerHTML = `<div class="err">${esc(e.message)}</div>`;
+    return;
+  }
+  renderSounds();
+}
+
+function soundCard(r) {
+  const tags = (r.kind === 'music' ? r.moods.map((m) => `${MOOD_EMOJI[m] || ''} ${m}`) : r.events.map((ev) => `${EVENT_EMOJI[ev] || ''} ${ev}`))
+    .map((t) => `<span class="chip">${esc(t)}</span>`).join('');
+  const state = r.have ? '<span class="badge ready">✔ added</span>'
+    : r.kind === 'music' ? '<span class="badge">Januzz beat plays for now</span>'
+      : r.voice ? '<span class="badge warnb">add the file</span>' : '<span class="badge">built-in stand-in</span>';
+  const q = encodeURIComponent(r.search + (r.kind === 'music' ? ' song' : ' mp3'));
+  return `<div class="snd ${r.have ? 'have' : ''}" data-sid="${esc(r.id)}">
+    <div class="sndtop"><b>${esc(r.name)}</b>${state}</div>
+    ${r.note ? `<div class="tiny muted">${esc(r.note)}</div>` : ''}
+    <div class="chips">${tags}</div>
+    <div class="sndact">
+      <button type="button" class="btn sm ghost" data-snd="play" title="${r.have ? 'Play your file' : 'Play what Januzz uses until you add it'}">▶</button>
+      <a class="btn sm ghost" href="https://www.google.com/search?q=${q}" target="_blank" rel="noopener" title="Search the web for it">🔍 Find</a>
+      <button type="button" class="btn sm" data-snd="add" title="Pick the file from your PC">＋ ${r.have ? 'Replace' : 'Add file'}</button>
+      ${r.have ? '<button type="button" class="btn sm ghost danger" data-snd="del" title="Remove your file">✕</button>' : ''}
+    </div></div>`;
+}
+
+function customCard(c) {
+  const evs = Object.keys(S.lib.events), moods = Object.keys(S.lib.moods);
+  const tags = c.kind === 'music'
+    ? moods.map((m) => `<label class="tag"><input type="checkbox" data-tag="mood" value="${m}" ${c.moods.includes(m) ? 'checked' : ''}>${MOOD_EMOJI[m] || ''} ${m}</label>`).join('')
+    : evs.map((ev) => `<label class="tag"><input type="checkbox" data-tag="event" value="${ev}" ${c.events.includes(ev) ? 'checked' : ''}>${EVENT_EMOJI[ev] || ''} ${ev}</label>`).join('');
+  const none = c.kind === 'music' ? !c.moods.length : !c.events.length;
+  return `<div class="snd have" data-sid="${esc(c.id)}" data-custom="1">
+    <div class="sndtop"><b>${esc(c.name)}</b><select data-tag="kind">${opt('patch', 'Sound effect', c.kind)}${opt('music', 'Music', c.kind)}${opt('image', 'Reaction meme (picture)', c.kind)}</select></div>
+    ${c.kind === 'image' ? `<img class="memeimg" src="/api/library/${encodeURIComponent(c.id)}/play" alt="">` : ''}
+    ${none ? `<div class="tiny" style="color:var(--amber)">Tick when to use it — until then it's only used if you place it by hand.</div>` : ''}
+    <div class="tags">${tags}</div>
+    <div class="sndact">${c.kind === 'image' ? '' : '<button type="button" class="btn sm ghost" data-snd="play">▶</button>'}<button type="button" class="btn sm ghost danger" data-snd="del">✕</button></div></div>`;
+}
+
+function renderSounds() {
+  const L = S.lib;
+  const added = (rows) => rows.filter((r) => r.have).length;
+  const custom = L.custom || [];
+  $('#app').innerHTML = `<div class="view sounds">
+  <h1>🎵 Sounds</h1>
+  <p class="muted">Trending meme sounds and background tracks for your reels. Januzz can't ship them (they're copyrighted), so add each one once: <b>🔍 Find</b> it, download it, then drop the file here. From then on the auto-editor uses it on its own — on what he says and does, in a pause so his words stay clear.</p>
+  <div class="dropzone card rise" id="sdrop">⬇ Drop sound files here — names are matched automatically (“fahh.mp3” → Fahh, “Shararat.mp3” → Shararat)
+    <div class="row" style="margin-top:8px;justify-content:center"><button type="button" class="btn sm" data-snd="pick">Choose files…</button><button type="button" class="btn sm ghost" data-snd="folder">📁 Open the folder</button></div></div>
+  <input type="file" id="sfile" multiple accept="audio/*,image/*,.mp3,.wav,.m4a,.ogg,.opus,.flac,.aac,.webm,.png,.jpg,.jpeg,.webp" hidden>
+  <h2>Meme sounds <span class="small muted">${added(L.patches)} of ${L.patches.length} added</span></h2>
+  <div class="small muted">A fail → Wasted / Fahh / Moye Moye · something fishy → “Kuch toh gadbad hai Daya” · a win → Mission Passed / Shabash Beta · a shock → Are Baap Re… about one every 15 seconds. Sounds marked “built-in stand-in” already work with Januzz's own version.</div>
+  <div class="sndgrid">${L.patches.map(soundCard).join('')}</div>
+  <h2>Background music <span class="small muted">${added(L.music)} of ${L.music.length} added</span></h2>
+  <div class="small muted">Picked by the story's mood (🔥 hype · 😂 funny · 🤫 sneaky · 💃 spicy · 💕 romantic · 🥺 sad · 🌙 chill · 👀 suspense). It starts after the hook, its beat drops on the big moment, and it ducks under his voice.</div>
+  <div class="sndgrid">${L.music.map(soundCard).join('')}</div>
+  <h2>Januzz beats <span class="small muted">made by Januzz — free to use anywhere, played until you add your own tracks</span></h2>
+  <div class="sndgrid">${L.beds.map((b) => `<div class="snd have" data-bed="${b.id}"><div class="sndtop"><b>${esc(b.name)}</b></div>
+    <div class="chips">${b.moods.map((m) => `<span class="chip">${MOOD_EMOJI[m] || ''} ${m}</span>`).join('')}</div>
+    <div class="sndact"><button type="button" class="btn sm ghost" data-snd="bed">▶ Play</button></div></div>`).join('')}</div>
+  <h2>Reaction memes <span class="small muted">pictures, flashed full screen for a beat</span></h2>
+  <div class="small muted">Like the cat-stare or the "covering mouth" meme in viral edits: drop pictures (.png / .jpg) here and tick when to show them (shock, fail, awkward…). At most two per reel, never in the first seconds.</div>
+  ${custom.length ? `<h2>Your own sounds &amp; memes</h2><div class="small muted">Files that aren't on the list — tell Januzz when to use them.</div><div class="sndgrid">${custom.map(customCard).join('')}</div>` : ''}
+  <p class="tiny muted" style="margin-top:18px">Trending <b>music</b> gets the most reach when you add it inside Instagram while posting — each clip's post text suggests a matching trending track. If Instagram mutes a reel for copyrighted music, re-render it with Music: Off and add the song in Instagram instead. Only use sounds you're allowed to use.</p>
+</div>`;
+  bindSounds();
+}
+
+function bindSounds() {
+  const view = $('.sounds');
+  const fileIn = $('#sfile');
+  let slot = null;
+  const upload = async (files, eid) => {
+    if (!files || !files.length) return;
+    const fd = new FormData();
+    [...files].forEach((f) => fd.append('files', f));
+    if (eid) fd.append('eid', eid);
+    toast(`Adding ${files.length} file${files.length > 1 ? 's' : ''}…`, 'info', 2500);
+    try {
+      const r = await api('POST', '/api/library/upload', fd);
+      const ok = r.results.filter((x) => !x.error);
+      const matched = ok.filter((x) => x.matched).map((x) => x.name);
+      const other = ok.filter((x) => !x.matched).map((x) => x.name);
+      const bad = r.results.filter((x) => x.error).map((x) => x.error);
+      toast([matched.length ? `✔ Added: ${matched.join(', ')}` : '', other.length ? `Added as your own sound (tag it below): ${other.join(', ')}` : '',
+        bad.join(' · ')].filter(Boolean).join(' — '), bad.length ? 'error' : 'ok', 8000);
+      S.lib = await GET('/api/library');
+      renderSounds();
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  };
+  view.onclick = async (ev) => {
+    const b = ev.target.closest('[data-snd]');
+    if (!b) return;
+    const card = b.closest('[data-sid]');
+    const act = b.dataset.snd;
+    if (act === 'pick') { slot = null; fileIn.click(); return; }
+    if (act === 'folder') {
+      try { const r = await POST('/api/sfx/open'); toast(`Sound folder: ${r.folder}`, 'ok', 6000); } catch (e) { toast(e.message, 'error'); }
+      return;
+    }
+    if (act === 'add') { slot = card.dataset.sid; fileIn.click(); return; }
+    if (act === 'play' || act === 'bed') {
+      try { if (S.sfxAudio) S.sfxAudio.pause(); } catch (_) { /* ignore */ }
+      const url = act === 'bed' ? `/api/beds/${encodeURIComponent(b.closest('[data-bed]').dataset.bed)}` : `/api/library/${encodeURIComponent(card.dataset.sid)}/play`;
+      S.sfxAudio = new Audio(url);
+      S.sfxAudio.play().catch(() => toast("Couldn't play it.", 'error'));
+      return;
+    }
+    if (act === 'del') {
+      try {
+        await DEL(`/api/library/${encodeURIComponent(card.dataset.sid)}`);
+        S.lib = await GET('/api/library');
+        renderSounds();
+      } catch (e) { toast(e.message, 'error'); }
+    }
+  };
+  view.onchange = async (ev) => {
+    const card = ev.target.closest('[data-custom]');
+    if (!card) return;
+    const kindSel = $('[data-tag=kind]', card);
+    try {
+      await POST(`/api/library/${encodeURIComponent(card.dataset.sid)}/tags`, {
+        events: $$('[data-tag=event]:checked', card).map((x) => x.value),
+        moods: $$('[data-tag=mood]:checked', card).map((x) => x.value), kind: kindSel.value });
+      S.lib = await GET('/api/library');
+      if (ev.target === kindSel) renderSounds();
+    } catch (e) { toast(e.message, 'error'); }
+  };
+  fileIn.onchange = () => { upload(fileIn.files, slot); fileIn.value = ''; };
+  const dz = $('#sdrop');
+  ['dragenter', 'dragover'].forEach((t) => dz.addEventListener(t, (e) => { e.preventDefault(); dz.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach((t) => dz.addEventListener(t, (e) => { e.preventDefault(); dz.classList.remove('over'); }));
+  dz.addEventListener('drop', (e) => upload(e.dataTransfer.files, null));
 }
 
 // ----------------------------------------------------------------------------- settings
@@ -1552,6 +2036,8 @@ async function viewSettings() {
         ${opt('large-v3-turbo', 'large-v3-turbo — best (GPU recommended)', s.whisper_model)}</select></label>
       <label>Run Whisper on <select id="s_wdev">${opt('cpu', 'CPU (works everywhere)', s.whisper_device)}${opt('cuda', 'NVIDIA GPU (CUDA)', s.whisper_device)}</select></label>
       <div class="tiny muted">Whisper ${st.faster_whisper ? 'is installed.' : 'is not installed — captions use YouTube captions.'} Hindi and Hinglish work too.</div>
+      <label class="check" style="margin-top:10px"><input type="checkbox" id="s_scene" ${s.scene_check !== false ? 'checked' : ''}> Check the screen for 💕 romance/spicy & 🥺 emotional scenes</label>
+      <div class="tiny muted">Free and offline: a small image model (~150 MB, downloaded once) looks at the stream. Spicy moments are ranked high but tagged ⚠ — YouTube/Instagram may age-restrict them.</div>
     </div>
     <div class="card rise" style="--i:3"><h3>🎬 Rendering & downloads</h3>
       <label>Video encoder <select id="s_enc">${opt('auto', `Auto (detected: ${st.encoder || '—'})`, s.encoder)}${opt('libx264', 'CPU — libx264 (slowest, always works)', s.encoder)}${opt('h264_qsv', 'Intel Quick Sync', s.encoder)}${opt('h264_nvenc', 'NVIDIA NVENC', s.encoder)}${opt('h264_amf', 'AMD AMF', s.encoder)}</select></label>
@@ -1613,6 +2099,7 @@ function collectSettings() {
     judge_count: Number($('#s_jcount').value) || 20, budget_usd: Number($('#s_budget').value) || 3,
     tts_engine: $('#s_tts').value, tts_voice: $('#s_voice').value, elevenlabs_voice_id: $('#s_elvoice').value.trim(),
     whisper_model: $('#s_wmodel').value, whisper_device: $('#s_wdev').value, caption_language: $('#s_clang').value,
+    scene_check: $('#s_scene').checked,
     encoder: $('#s_enc').value,
     cookies_from_browser: $('#s_cookiesb').value, cookies_file: $('#s_cookiesf').value.trim(), weights: {},
   };
@@ -1636,3 +2123,48 @@ async function saveSettings(test) {
     toast(e.message, 'error');
   }
 }
+
+// ---------------------------------------------------------------- Room mode: hide everything, just the room
+(function roomMode() {
+  const html = document.documentElement;
+  const btn = document.getElementById('roomBtn');
+  const hint = document.getElementById('roomHint');
+  if (!btn) return;
+  let idleT = 0, hintT = 0, enteredAt = 0;
+  const idle = () => {
+    html.classList.remove('room-idle');
+    clearTimeout(idleT);
+    idleT = setTimeout(() => html.classList.add('room-idle'), 1800);   // hide the mouse pointer when still
+  };
+  function enter() {
+    closeModal(true);
+    if (window.RoomScene) window.RoomScene.enter();
+    html.classList.add('room');
+    enteredAt = performance.now();
+    hint.classList.add('show');
+    clearTimeout(hintT);
+    hintT = setTimeout(() => hint.classList.remove('show'), 2600);
+    idle();
+  }
+  function exit() {
+    if (window.RoomScene) window.RoomScene.exit();
+    html.classList.remove('room', 'room-idle');
+    hint.classList.remove('show');
+    clearTimeout(idleT); clearTimeout(hintT);
+  }
+  btn.addEventListener('click', (e) => { e.stopPropagation(); enter(); });
+  btn.addEventListener('pointerenter', () => window.RoomScene && window.RoomScene.preload(), { once: true });
+  // In room mode, clicks on things in the room (lamp, screens, PC…) play with them; a click on empty space,
+  // a key or the wheel brings the app back (and never clicks what's underneath).
+  const onRoomThing = (e) => e.target && e.target.closest && e.target.closest('#roomScene .hot');
+  const swallow = (e) => {
+    if (!html.classList.contains('room') || performance.now() - enteredAt < 350) return;
+    if (e.type !== 'keydown' && e.type !== 'wheel' && onRoomThing(e)) return;
+    if (e.type === 'keydown' && ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+    e.preventDefault(); e.stopPropagation();
+    exit();
+  };
+  ['pointerdown', 'keydown', 'wheel'].forEach((t) => addEventListener(t, swallow, { capture: true, passive: false }));
+  addEventListener('click', (e) => { if (html.classList.contains('room') && !onRoomThing(e)) { e.preventDefault(); e.stopPropagation(); } }, true);
+  addEventListener('pointermove', () => { if (html.classList.contains('room')) idle(); }, { passive: true });
+})();

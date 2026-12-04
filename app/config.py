@@ -26,7 +26,8 @@ SETTINGS_FILE = HOME / "settings.json"
 HOST = os.environ.get("JANUZZ_HOST", "127.0.0.1")
 PORT = int(os.environ.get("JANUZZ_PORT", "8766"))
 
-# Januzz is dedicated to one channel. Only this channel's streams can be analyzed.
+# Januzz's home channel: its streams fill the home page, and its handle + face logo brand the clips.
+# Links from ANY other YouTube channel work too — those clips credit that channel's own @handle.
 CHANNEL = {
     "name": "Kaustehh",
     "handle": "@Kaustehh",
@@ -37,28 +38,41 @@ CHANNEL = {
 # How much each signal counts in the hype score (editable in Settings).
 # Tuned for a small, growing channel: little chat and usually no "Most replayed" yet,
 # so the streamer's own voice and the game action count for more.
+# Streamer first (~50%): what makes a reel go viral is HIM — shouting, hype, laughing, reacting on camera.
+# Crowd ~35% (chat, most replayed, comments). Game sound and on-screen action only ~15%.
 DEFAULT_WEIGHTS = {
-    "chat_rate": 0.9,      # messages per second
-    "chat_users": 0.7,     # different people chatting per second
-    "chat_emotion": 1.0,   # laugh / hype / shock / fail emotes and words
-    "chat_paid": 0.3,      # Super Chats, memberships, gifts
-    "heatmap": 1.0,        # YouTube "Most replayed"
-    "comments": 0.8,       # comments that mention a timestamp
-    "loudness": 1.0,       # streamer screaming / big sounds
-    "motion": 0.5,         # lots of action on screen
-    "speech": 0.8,         # excited words in the transcript
+    "laugh": 1.7,          # he laughs (sound recognition, only around HIS voice)
+    "scream": 1.6,         # he screams / shouts / yells / gasps
+    "excitement": 1.5,     # his voice gets louder, higher and more intense than normal
+    "voice": 1.1,          # he talks loud (his voice only — game characters are recognised and ignored)
+    "cam_action": 0.5,     # he moves a lot on his webcam (only counts around his voice)
+    "speech": 0.5,         # excited words he says
+    "chat_rate": 0.6,      # messages per second
+    "chat_users": 0.4,     # different people chatting per second
+    "chat_emotion": 0.8,   # laugh / hype / shock / fail / romance emotes and words
+    "chat_paid": 0.2,      # Super Chats, memberships, gifts
+    "heatmap": 0.7,        # YouTube "Most replayed"
+    "comments": 0.5,       # comments that mention a timestamp
+    "loudness": 0.5,       # overall sound — mostly the game (explosions, music)
+    "motion": 0.4,         # action in the game picture
 }
+WEIGHTS_VERSION = 3        # bump when the defaults change in a way old saved weights should not override
 
 SIGNAL_LABELS = {
+    "laugh": "😂 He laughs",
+    "scream": "😱 He screams",
+    "voice": "Streamer shouting",
+    "excitement": "Streamer hype",
+    "cam_action": "Webcam reaction",
+    "speech": "Excited words",
     "chat_rate": "Chat speed",
     "chat_users": "Chatters",
     "chat_emotion": "Chat reactions",
     "chat_paid": "Super Chats",
     "heatmap": "Most replayed",
     "comments": "Comment timestamps",
-    "loudness": "Loud moment",
-    "motion": "Screen action",
-    "speech": "Excited words",
+    "loudness": "Game & overall sound",
+    "motion": "Game action",
 }
 
 DEFAULT_SETTINGS = {
@@ -80,7 +94,8 @@ DEFAULT_SETTINGS = {
     "elevenlabs_api_key": "",
     "elevenlabs_voice_id": "",
     # Captions
-    "whisper_model": "small",              # tiny | base | small | medium | large-v3-turbo
+    "whisper_model": "small",              # tiny | base | small | medium | large-v3-turbo (analysis: listening to moments)
+    "caption_model": "medium",             # the clip's own captions — medium writes Hinglish much better, same speed
     "whisper_device": "cpu",               # cpu | cuda
     "caption_language": "hinglish",        # hinglish (English letters) | english (translated) | original
     # Rendering
@@ -90,6 +105,8 @@ DEFAULT_SETTINGS = {
     "cookies_from_browser": "",            # chrome | edge | firefox (only if YouTube asks you to sign in)
     # Scoring
     "weights": copy.deepcopy(DEFAULT_WEIGHTS),
+    "weights_version": WEIGHTS_VERSION,
+    "scene_check": True,                   # free local model looks for romance/spicy & emotional scenes
     "game_pack": "kaustehh",
 }
 
@@ -169,8 +186,13 @@ def get_settings() -> dict:
             s["elevenlabs_api_key"] = os.environ["ELEVENLABS_API_KEY"]
         if not s.get("openai_api_key") and os.environ.get("OPENAI_API_KEY"):
             s["openai_api_key"] = os.environ["OPENAI_API_KEY"]
+        # Weights saved before the streamer-first scoring (v2) were tuned for game loudness: start fresh.
+        if int(saved.get("weights_version") or 1) < WEIGHTS_VERSION:
+            s["weights"] = copy.deepcopy(DEFAULT_WEIGHTS)
+            s["weights_version"] = WEIGHTS_VERSION
         for k in DEFAULT_WEIGHTS:
             s["weights"].setdefault(k, DEFAULT_WEIGHTS[k])
+        s["weights"] = {k: v for k, v in s["weights"].items() if k in DEFAULT_WEIGHTS}
         return s
 
 
@@ -201,7 +223,11 @@ def save_settings(patch: dict) -> dict:
             if k in SECRET_KEYS and isinstance(v, str) and v.startswith("••••"):
                 continue  # masked value sent back unchanged
             clean[k] = v
+        if "weights" in clean and int(current.get("weights_version") or 1) < WEIGHTS_VERSION:
+            current.pop("weights", None)   # old-style weights: keep only what was just saved
         merged = _merge(current, clean)
+        if "weights" in clean:
+            merged["weights_version"] = WEIGHTS_VERSION
         HOME.mkdir(parents=True, exist_ok=True)
         tmp = SETTINGS_FILE.with_suffix(".tmp")
         tmp.write_text(json.dumps(merged, indent=2), encoding="utf-8")

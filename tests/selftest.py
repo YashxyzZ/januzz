@@ -271,6 +271,13 @@ def render(pid: str, moment: dict, edit: dict, label: str) -> dict | None:
     info = tools.media_info(out)
     W, H = compose.out_size(compose.merge_edit(edit))
     dur = c["end"] - c["start"]
+    # reel edit: + the cold-open hook, − the dead air that was cut, + the freeze-frame end card
+    rr = (c.get("outputs") or {}).get("reel") or {}
+    if rr.get("hook"):
+        dur += rr["hook"][1] - rr["hook"][0]
+    dur -= float(rr.get("cut_seconds") or 0)
+    if rr.get("end_card"):
+        dur += compose.END_CARD
     check(info["width"] == W and info["height"] == H, f"render {label}: size {info['width']}x{info['height']} (want {W}x{H})")
     check(abs(info["duration"] - dur) < 0.4 and info["has_audio"], f"render {label}: {info['duration']:.1f}s with audio (want {dur:.1f}s)")
     check((store.clip_dir(pid, cid) / "thumb.jpg").exists(), f"render {label}: thumbnail made")
@@ -319,6 +326,7 @@ def main() -> int:
     ch = pipeline.chart(pid)
     check(bool(ch and ch["lanes"] and ch["lanes"][0]["key"] == "hype"), f"chart lanes: {[l['key'] for l in ch['lanes']]}")
     check(len(pipeline.rerank(pid)) == len(moments), "re-rank works")
+    check(all(m.get("story") for m in moments), f"moments grouped into {len({m['story']['id'] for m in moments if m.get('story')})} stories")
 
     from app import channel
     check(channel.owns({"channel_id": config.CHANNEL["id"]}) and channel.owns({"uploader_id": "@kaustehh"}),
@@ -356,6 +364,30 @@ def main() -> int:
                     "progress_bar": False}, "crop_plain")
     render(pid, a, {"layout": "fit", "format": "16:9", "resolution": 720, "theme": "ice",
                     "captions": {"style": "clean", "source": "youtube"}}, "fit_clean")
+    # story cut: 3½ minutes of stream → one reel with only the parts that tell the story, + sound / visual hits
+    sc = render(pid, {"id": a["id"], "start": 15.0, "end": 225.0},
+                {"layout": "split", "facecam": box, "resolution": 720, "captions": {"style": "highlight", "source": "youtube"}},
+                "story_cut")
+    if sc:
+        rr = sc["outputs"]["reel"]
+        st = rr.get("story") or {}
+        check(len(st.get("segments") or []) >= 2 and sc["outputs"]["duration"] < 75,
+              f"story cut: {len(st.get('segments') or [])} parts, {sc['outputs']['duration']:.0f}s reel from 3:30 of stream")
+        check(len(rr.get("sfx") or []) >= 2, f"story cut: sounds placed ({', '.join(c['label'] for c in rr.get('sfx') or [])})")
+        check(bool(rr.get("music")) and rr.get("mood"), f"story cut: background music for a {rr.get('mood')} mood "
+                                                         f"({(rr.get('music') or {}).get('name')})")
+    from app.render import autosound, beds, library, sfx
+    check(all(sfx.builtin(k).exists() for k in sfx.KINDS), f"built-in sounds made ({len(sfx.KINDS)})")
+    check(all(beds.path(b)[0].exists() for b in beds.BEDS), f"built-in music beats made ({len(beds.BEDS)})")
+    names = {"Fahh Sound Effect (HD).mp3": "fahh", "are-baap-re.mp3": "are-baap-re", "VINE BOOM sfx.wav": "vine-boom",
+             "kuch toh gadbad hai daya.mp3": "cid-gadbad", "random_song.mp3": None}
+    got = {n: library.match(n) for n in names}
+    check(got == names, f"sound files matched by name: {got}")
+    check(library.match("Shararat - Dhurandhar (Official).mp3", "music") == "shararat", "music matched by name")
+    w = [[1.0, 1.3, "bhai"], [1.3, 1.6, "mar"], [1.6, 2.0, "gaya!"], [6.0, 6.4, "let's"], [6.4, 6.8, "go!"],
+         [11.0, 11.4, "is"], [11.4, 11.8, "it"], [11.8, 12.3, "risky?"]]
+    evs = {e["event"] for e in autosound.find_events(w, {"duration": 20.0}, "other", "calm")}
+    check({"fail", "win", "sus"} <= evs, f"his words → moments: {sorted(evs)}")
 
     print("\n6) Facecam detector + voices")
     try:

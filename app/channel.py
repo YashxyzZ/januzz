@@ -30,9 +30,26 @@ def owns(info: dict) -> bool:
 
 
 def require(info: dict) -> None:
+    """Kept for callers that still want the old one-channel rule (Januzz itself no longer uses it)."""
     if not owns(info):
         who = info.get("channel") or "another channel"
         raise NotOurChannel(f"Januzz only makes clips from {CHANNEL['name']}'s streams — this video is from {who}.")
+
+
+def creator(src: dict | None) -> dict:
+    """Name, @handle and channel link for whoever made this stream. Januzz's home channel by default;
+    any other YouTube channel when the link is from somewhere else (credits, end card, post text)."""
+    src = src or {}
+    if not src.get("channel") or owns(src):
+        return {"name": CHANNEL["name"], "handle": CHANNEL["handle"], "url": CHANNEL["url"], "own": True}
+    name = src.get("channel") or "the streamer"
+    handle = (src.get("uploader_id") or "").strip()
+    if not handle.startswith("@"):
+        url = src.get("uploader_url") or src.get("channel_url") or ""
+        tail = url.rstrip("/").rsplit("/", 1)[-1] if url else ""
+        handle = tail if tail.startswith("@") else "@" + "".join(ch for ch in name if ch.isalnum())
+    url = src.get("uploader_url") or src.get("channel_url") or f"https://www.youtube.com/{handle}"
+    return {"name": name, "handle": handle, "url": url, "own": False}
 
 
 def _thumb(entry: dict) -> str:

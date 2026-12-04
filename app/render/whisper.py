@@ -60,26 +60,28 @@ def _load_audio(media_path, cancel=None, start: float | None = None, duration: f
     return np.frombuffer(data[: len(data) - len(data) % 4], dtype=np.float32).copy()
 
 
-def _mode_args(mode: str) -> dict:
+def _mode_args(mode: str, hint: str = "") -> dict:
     if mode == "english":
         return {"task": "translate"}
     if mode == "original":
         return {}
-    return {"language": "en", "hotwords": HINGLISH_HINT}  # hinglish
+    words = (HINGLISH_HINT + " " + (hint or "")).strip()
+    return {"language": "en", "hotwords": words[:400]}  # hinglish
 
 
 def transcribe(media_path, size: str = "small", device: str = "cpu", mode: str = "hinglish",
                cancel=None, on_frac=None, duration: float | None = None,
-               start: float | None = None, length: float | None = None) -> dict:
+               start: float | None = None, length: float | None = None, hint: str = "") -> dict:
     """Returns {"words": [[start, end, word]], "segments": [[start, end, text]], "language": str}.
-    With start/length only that part of the file is transcribed (times stay relative to `start`)."""
+    With start/length only that part of the file is transcribed (times stay relative to `start`).
+    hint: words that are likely said (names, game terms) — helps Whisper spell them right."""
     audio = _load_audio(media_path, cancel, start, length)
     if audio.size < 1600:  # under 0.1 s of audio
         return {"words": [], "segments": [], "language": None}
     with _lock:  # one transcription at a time keeps memory use predictable
         model = _model(size, device)
         segments, info = model.transcribe(audio, word_timestamps=True, vad_filter=True, beam_size=3,
-                                          condition_on_previous_text=False, **_mode_args(mode))
+                                          condition_on_previous_text=False, **_mode_args(mode, hint))
         words, segs = [], []
         total = duration or length
         for seg in segments:

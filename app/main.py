@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__, channel, config, ingest, jobs, pipeline, store, tools
 from .ai import judge as judgemod
-from .render import compose, facecam, themes, tts
+from .render import beds, compose, facecam, library, sfx, themes, tts
 
 config.ensure_dirs()
 tools.ensure_path()
@@ -120,6 +120,116 @@ def windows_voices():
     return {"voices": tts.windows_voices()}
 
 
+# --------------------------------------------------------------------------- sound effects
+
+@app.get("/api/sfx")
+def sfx_catalog():
+    """The sound kinds, how many of your own files each has, and where your sound folder is."""
+    return sfx.catalog()
+
+
+@app.get("/api/sfx/{kind}")
+def sfx_preview(kind: str, seed: str = ""):
+    """Play a sound in the editor (your own file for that kind if you added one, else the built-in)."""
+    if kind not in sfx.KINDS:
+        raise HTTPException(404, "Unknown sound")
+    p = sfx.path(kind, seed)
+    media = {".wav": "audio/wav", ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".aac": "audio/aac",
+             ".flac": "audio/flac", ".opus": "audio/ogg"}.get(p.suffix.lower(), "application/octet-stream")
+    return FileResponse(p, media_type=media, headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/library")
+def library_status():
+    """The Sounds page: trending meme sounds + tracks (catalog), which ones you've added, your own extras,
+    and the built-in sounds / music beds."""
+    out = library.status()
+    out["builtin"] = [{"id": k, "label": v} for k, v in sfx.KINDS.items()]
+    out["beds"] = [{"id": k, "name": beds.NAMES[k], "moods": [m for m, b in beds.MOOD_BED.items() if b == k]}
+                   for k in beds.BEDS]
+    return out
+
+
+@app.post("/api/library/upload")
+async def library_upload(files: list[UploadFile] = File(...), eid: str = Form(""), kind: str = Form("")):
+    """Add sound files. Each one is matched to a trending sound / track by its name (or goes into the slot `eid`);
+    anything else becomes a custom sound you can tag."""
+    import tempfile
+    results = []
+    for f in files[:60]:
+        name = Path(f.filename or "sound.mp3").name
+        suffix = Path(name).suffix.lower()
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix or ".mp3") as tmp:
+            while chunk := await f.read(1 << 20):
+                tmp.write(chunk)
+            tmp_path = Path(tmp.name)
+        try:
+            results.append({"file": name, **library.add_file(tmp_path, name, eid or None, kind or None)})
+        except ValueError as e:
+            results.append({"file": name, "error": str(e)})
+        except Exception as e:
+            results.append({"file": name, "error": f"Couldn't add it: {str(e)[:200]}"})
+        finally:
+            tmp_path.unlink(missing_ok=True)
+    return {"results": results}
+
+
+@app.post("/api/library/{eid}/tags")
+def library_tags(eid: str, body: dict = Body(...)):
+    try:
+        return library.set_tags(eid, body.get("events"), body.get("moods"), body.get("kind"))
+    except KeyError:
+        raise HTTPException(404, "Not one of your custom sounds")
+
+
+@app.delete("/api/library/{eid}")
+def library_remove(eid: str):
+    library.remove(eid)
+    return {"ok": True}
+
+
+@app.get("/api/library/{eid}/play")
+def library_play(eid: str):
+    """Your file for that sound, or the built-in stand-in it falls back to."""
+    p = library.file_for(eid)
+    if p is None:
+        e = library.entry(eid)
+        if not e:
+            raise HTTPException(404, "Unknown sound")
+        if e.get("kind") == "music":
+            mood = (e.get("moods") or ["chill"])[0]
+            p, _ = beds.path(beds.MOOD_BED.get(mood, "chill"))
+        else:
+            p = sfx.path(e.get("fallback") or "pop")
+    media = {".wav": "audio/wav", ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".aac": "audio/aac",
+             ".flac": "audio/flac", ".opus": "audio/ogg", ".webm": "audio/webm", ".png": "image/png", ".jpg": "image/jpeg",
+             ".jpeg": "image/jpeg", ".webp": "image/webp"}.get(p.suffix.lower(), "application/octet-stream")
+    return FileResponse(p, media_type=media, headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/beds/{name}")
+def bed_play(name: str):
+    if name not in beds.BEDS:
+        raise HTTPException(404, "Unknown music bed")
+    p, _ = beds.path(name)
+    return FileResponse(p, media_type="audio/wav", headers={"Cache-Control": "no-cache"})
+
+
+@app.post("/api/sfx/open")
+def sfx_open(request: Request):
+    """Open your sound library folder in Explorer."""
+    if not request.client or request.client.host not in ("127.0.0.1", "::1", "localhost"):
+        raise HTTPException(403, "Not allowed")
+    folder = library.LIB_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    import os
+    try:
+        os.startfile(str(folder))       # type: ignore[attr-defined]  (Windows)
+    except Exception:
+        pass
+    return {"folder": str(folder)}
+
+
 # --------------------------------------------------------------------------- projects
 
 @app.get("/api/projects")
@@ -150,9 +260,23 @@ def channel_streams(refresh: bool = False):
             by_vid[vid] = p
     out = dict(data)
     out["streams"] = []
+    listed = set()
     for s in data.get("streams", []):
         p = by_vid.get(s["id"])
+        listed.add(s["id"])
         out["streams"].append({**s, "project": _summary(p) if p else None})
+    # streams you analyzed from other channels (or files on this PC) get a card too
+    for p in sorted(store.list_projects(), key=lambda x: -(x.get("created") or 0)):
+        src = p.get("source") or {}
+        vid = src.get("video_id") or src.get("youtube_id")
+        if vid in listed:
+            continue
+        who = channel.creator(src) if src.get("kind") == "url" else {"name": "File on this PC", "handle": ""}
+        out["streams"].append({
+            "id": vid or p["id"], "title": p.get("title") or src.get("title") or "Stream",
+            "thumbnail": src.get("thumbnail") or (f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg" if vid else ""),
+            "duration": src.get("duration"), "kind": "other", "channel_name": who["name"],
+            "live_status": src.get("live_status"), "project": _summary(p)})
     return out
 
 
@@ -178,8 +302,8 @@ def create_project(body: dict = Body(...)):
             url = "https://" + url
         vid = ingest.youtube_id(url)
         if not vid:
-            raise HTTPException(400, f"Paste a YouTube link from {config.CHANNEL['name']}'s channel "
-                                     f"(youtube.com/watch?v=… or youtu.be/…).")
+            raise HTTPException(400, "Paste a YouTube video or stream link "
+                                     "(youtube.com/watch?v=…, youtube.com/live/…, or youtu.be/…).")
         existing = _project_for_video(vid)
         if existing:  # one project per stream — open the one that's already there
             return {**_summary(existing), "existing": True}
@@ -228,6 +352,8 @@ def get_project(pid: str):
     running = jobs.is_active(pid)
     if not running and (p.get("job") or {}).get("status") == "done":
         p["needs_reanalyze"] = pipeline.repair_foreign_text(p)
+        pipeline.ensure_stories(p)                      # older analyses: group moments into stories
+    p["creator"] = channel.creator(p.get("source"))   # whose stream it is (credit / end card handle)
     return {"project": p, "moments": store.load_moments(pid), "clips": store.list_clips(pid),
             "running": running}
 
@@ -395,6 +521,33 @@ def rerender_clip(pid: str, cid: str, body: dict = Body(default={})):
         store.update_project(pid, lambda o: o.update(facecam=c["edit"]["facecam"]))
     jobs.submit("render", pid, lambda job: pipeline.run_render(job, cid), cid=cid)
     return store.load_clip(pid, cid)
+
+
+@app.post("/api/projects/{pid}/story")
+def story_plan(pid: str, body: dict = Body(...)):
+    """The story cut of a range — which parts the reel keeps — for the editor's story timeline.
+    body: {start, end, target: "auto"|30|45|60|90, keep: [[a, b]], drop: [[a, b]], hook: bool, hook_len}"""
+    p = _project(pid)
+    start, end = _validate_range(p, body.get("start"), body.get("end"))
+
+    def ranges(v):
+        out = []
+        for r in v or []:
+            try:
+                a, b = float(r[0]), float(r[1])
+            except (TypeError, ValueError, IndexError):
+                continue
+            if b > a:
+                out.append([a, b])
+        return out or None
+    try:
+        plan = pipeline.story_plan(p, start, end, target=body.get("target") or "auto", keep=ranges(body.get("keep")),
+                                   drop=ranges(body.get("drop")), hook=bool(body.get("hook", True)),
+                                   hook_len=float(body.get("hook_len") or 2.0))
+    except Exception as e:
+        raise HTTPException(500, f"Couldn't plan the story: {str(e)[:300]}")
+    plan["story_mode"] = compose.story_mode({"story": "auto", "story_len": body.get("target") or "auto"}, start, end)
+    return plan
 
 
 @app.get("/api/projects/{pid}/words")

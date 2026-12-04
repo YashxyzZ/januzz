@@ -16,3 +16,9 @@ data/
 *.m4a
 *.part
 .env
+
+# Personal photos (room background, face for the logo) — kept off the public repo
+web/assets/room-*.jpg
+web/assets/face.jpg
+web/assets/logo-face.png
+web/assets/room-hd.jpg

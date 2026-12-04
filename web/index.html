@@ -5,42 +5,51 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="view-transition" content="same-origin">
   <title>Januzz</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'><rect x='4' y='4' width='192' height='192' rx='96' fill='%232a0f3a'/><path d='M30 150 Q20 100 52 70 Q44 104 66 120 Z' fill='%23ff7aa8'/><path d='M170 150 Q180 100 148 70 Q156 104 134 120 Z' fill='%23ff7aa8'/><path d='M100 170 Q62 160 56 118 L46 40 L80 70 Q100 62 120 70 L154 40 L144 118 Q138 160 100 170 Z' fill='%23fbf7ff'/><path d='M54 52 L62 76 L74 70 Z' fill='%23ff5c7a'/><path d='M146 52 L138 76 L126 70 Z' fill='%23ff5c7a'/><path d='M66 108 Q80 120 94 106' stroke='%23e63950' stroke-width='10' fill='none' stroke-linecap='round'/><path d='M106 106 Q120 120 134 108' stroke='%23e63950' stroke-width='10' fill='none' stroke-linecap='round'/><path d='M88 78 L112 78 L90 96 L114 96' stroke='%237c5cff' stroke-width='9' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
-  <link rel="stylesheet" href="/styles.css?v=2.0.5">
+  <link rel="icon" type="image/png" href="/assets/logo-face.png">
+  <link rel="preload" as="image" href="/assets/logo-face.png">
+  <link rel="stylesheet" href="/styles.css?v=3.9.0">
 </head>
 <body>
-  <div class="stars"></div>
+  <script src="/intro.js?v=3.9.0"></script>
+  <div class="bgphoto" aria-hidden="true"></div>
+  <div class="bgshade" aria-hidden="true"></div>
   <header class="topbar">
-    <a class="brand" href="#/">
-      <svg class="logo" viewBox="0 0 200 200" aria-hidden="true">
-        <defs>
-          <linearGradient id="kbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a1240"/><stop offset="1" stop-color="#120a2a"/></linearGradient>
-          <linearGradient id="ktail" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a5c"/><stop offset="1" stop-color="#ff6bd6"/></linearGradient>
-        </defs>
-        <rect x="4" y="4" width="192" height="192" rx="96" fill="url(#kbg)"/>
-        <path d="M30 150 Q20 100 52 70 Q44 104 66 120 Z" fill="url(#ktail)"/>
-        <path d="M170 150 Q180 100 148 70 Q156 104 134 120 Z" fill="url(#ktail)"/>
-        <path d="M100 170 Q62 160 56 118 L46 40 L80 70 Q100 62 120 70 L154 40 L144 118 Q138 160 100 170 Z" fill="#fbf7ff"/>
-        <path d="M54 52 L62 76 L74 70 Z" fill="#ff5c7a"/>
-        <path d="M146 52 L138 76 L126 70 Z" fill="#ff5c7a"/>
-        <path d="M68 108 Q80 118 92 106" stroke="#e63950" stroke-width="7" fill="none" stroke-linecap="round"/>
-        <path d="M108 106 Q120 118 132 108" stroke="#e63950" stroke-width="7" fill="none" stroke-linecap="round"/>
-        <path d="M90 80 L110 80 L92 94 L112 94" stroke="#7c5cff" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-        <circle cx="100" cy="136" r="5" fill="#3b2a7a"/>
-        <text class="z z1" x="146" y="42" font-family="Arial Black, Impact, sans-serif" font-size="24" fill="#ffd166">z</text>
-        <text class="z z2" x="162" y="26" font-family="Arial Black, Impact, sans-serif" font-size="18" fill="#ffd166" opacity=".8">z</text>
-      </svg>
-      <span>Januzz</span>
+    <a class="brand" href="#/" aria-label="Januzz home">
+      <span class="logo-wrap">
+        <img class="logo-face" src="/assets/logo-face.png" alt="" draggable="false">
+        <!-- shown only if the face logo file is missing (e.g. a fresh clone from GitHub) -->
+        <svg class="logo logo-fallback" viewBox="0 0 200 200" aria-hidden="true">
+          <defs>
+            <linearGradient id="kbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a1240"/><stop offset="1" stop-color="#120a2a"/></linearGradient>
+            <linearGradient id="ktail" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a5c"/><stop offset="1" stop-color="#ff6bd6"/></linearGradient>
+          </defs>
+          <rect x="4" y="4" width="192" height="192" rx="96" fill="url(#kbg)"/>
+          <path d="M30 150 Q20 100 52 70 Q44 104 66 120 Z" fill="url(#ktail)"/>
+          <path d="M170 150 Q180 100 148 70 Q156 104 134 120 Z" fill="url(#ktail)"/>
+          <path d="M100 170 Q62 160 56 118 L46 40 L80 70 Q100 62 120 70 L154 40 L144 118 Q138 160 100 170 Z" fill="#fbf7ff"/>
+          <path d="M68 108 Q80 118 92 106" stroke="#e63950" stroke-width="7" fill="none" stroke-linecap="round"/>
+          <path d="M108 106 Q120 118 132 108" stroke="#e63950" stroke-width="7" fill="none" stroke-linecap="round"/>
+          <path d="M90 80 L110 80 L92 94 L112 94" stroke="#7c5cff" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </span>
+      <span class="wordmark">Januzz</span>
     </a>
     <nav>
       <a href="#/" data-nav="home">Streams</a>
+      <a href="#/sounds" data-nav="sounds">Sounds</a>
       <a href="#/settings" data-nav="settings">Settings</a>
     </nav>
     <div id="statusPills"></div>
+    <button class="btn sm roombtn" id="roomBtn" type="button" title="Hide everything and just look at the room (any key or click to come back)">🛋 Room</button>
   </header>
   <main id="app"><div class="muted">Loading…</div></main>
+  <div id="roomHint" class="roomhint" aria-hidden="true">Hover things in the room · click empty space or press any key to come back</div>
   <div id="modal" class="modal hidden"></div>
   <div id="toast"></div>
-  <script src="/app.js?v=2.0.5"></script>
+  <script src="/ripple.js?v=3.9.0"></script>
+  <script src="/glass.js?v=3.9.0"></script>
+  <script src="/tilewater.js?v=3.9.0"></script>
+  <script src="/room.js?v=3.9.0"></script>
+  <script src="/app.js?v=3.9.0"></script>
 </body>
 </html>
